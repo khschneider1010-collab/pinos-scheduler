@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="description" content="Tu semana, tus hábitos y tu progreso.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Pinos Schedule</title>
+<style>
+:root{--bg:#0b1020;--panel:#151e34;--panel2:#1b2944;--gold:#e8bc4c;--text:#f5f6fa;--muted:#a4aec3;--green:#69c99a;--line:#293653}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{padding:22px 18px 12px;position:sticky;top:0;background:linear-gradient(var(--bg) 88%,transparent);z-index:2}
+.brand{font-size:23px;font-weight:900;letter-spacing:1.6px;color:var(--gold)}.sub{font-size:10px;color:var(--muted);letter-spacing:2px;margin-top:3px}
+main{max-width:760px;margin:auto;padding:0 14px 36px}.days{display:flex;gap:7px;overflow:auto;padding:8px 2px 14px;scrollbar-width:none}.days::-webkit-scrollbar{display:none}
+.day{border:0;background:var(--panel);color:var(--text);border-radius:12px;padding:11px 14px;font-weight:750;white-space:nowrap}.day.active{background:var(--gold);color:#111827}
+.summary{background:var(--panel);border:1px solid var(--line);padding:14px;border-radius:16px;margin:4px 0 17px}.sumrow{display:flex;justify-content:space-between;gap:8px;font-weight:700}.gold{color:var(--gold)}.track{height:7px;background:#303b54;border-radius:9px;overflow:hidden;margin-top:11px}.fill{height:100%;background:var(--gold);width:0;transition:width .2s}
+.section{font-size:11px;letter-spacing:1.5px;color:var(--gold);font-weight:850;margin:22px 4px 9px}.task{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid transparent;border-radius:13px;padding:11px;margin:7px 0}.task.done{opacity:.58}.task.done .name{text-decoration:line-through}.check{width:23px;height:23px;accent-color:var(--gold);flex:none}.info{min-width:0;flex:1}.time{font-size:11px;color:var(--gold);font-weight:800}.name{font-size:14px;line-height:1.35;margin-top:2px;overflow-wrap:anywhere}.edit{border:0;background:transparent;color:var(--muted);font-size:19px;padding:5px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:20px}.btn{border:0;border-radius:12px;padding:13px 10px;font-weight:800;background:var(--gold);color:#111827}.btn.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+.note{font-size:11px;color:var(--muted);line-height:1.5;margin:15px 4px}.status{font-size:11px;color:var(--green);margin-top:8px}
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);width:min(92vw,440px);padding:20px}dialog::backdrop{background:#000b}label{display:block;font-size:12px;color:var(--muted);margin:12px 0 5px}input,select{width:100%;border:1px solid var(--line);border-radius:10px;background:#0d1528;color:var(--text);padding:12px;font:inherit} .dlgactions{display:flex;gap:8px;margin-top:18px}.dlgactions button{flex:1}
+.installbar{display:none;margin:0 0 13px;padding:12px;background:#26334c;border:1px solid #465674;border-radius:13px;font-size:13px}
+@media(min-width:600px){header{padding-left:max(18px,calc((100vw - 730px)/2));padding-right:max(18px,calc((100vw - 730px)/2))}}
+</style>
+</head>
+<body>
+<header><div class="brand">PINOS SCHEDULE</div><div class="sub">TU SEMANA · TU PROGRESO</div></header>
+<main>
+<div id="installbar" class="installbar">Puedes instalar Pinos Schedule desde el menú de Chrome: <b>⋮ → Añadir a pantalla de inicio</b>.</div>
+<nav class="days" id="days"></nav>
+<section class="summary"><div class="sumrow"><span id="dayTitle">Lunes</span><span class="gold" id="progress">0%</span></div><div class="track"><div class="fill" id="fill"></div></div><div class="status" id="count"></div></section>
+<div id="tasks"></div>
+<div class="actions"><button class="btn" id="add">＋ Añadir actividad</button><button class="btn secondary" id="reset">Reiniciar marcas</button></div>
+<div class="note">Los cambios se guardan en este navegador. La primera vez necesitas conexión para abrir la aplicación y activar su uso sin conexión. Cuando esté instalada y haya cargado completamente, podrás volver a abrirla sin internet.</div>
+</main>
+<dialog id="dlg">
+<h3 id="dlgtitle">Nueva actividad</h3>
+<label>Hora</label><input id="time" placeholder="Ej. 15:30">
+<label>Actividad</label><input id="name" placeholder="Nombre de la actividad">
+<label>Bloque</label><select id="section"><option>Rutina matutina</option><option>Mañana</option><option>Tarde</option><option>Noche</option><option>Rutina nocturna</option><option>Notas</option></select>
+<div class="dlgactions"><button class="btn secondary" id="cancel">Cancelar</button><button class="btn" id="save">Guardar</button></div>
+<button class="btn secondary" id="delete" style="width:100%;margin-top:9px;display:none">Eliminar actividad</button>
+</dialog>
+<script>
+const days=["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
+const data={};
+const add=(d,t,n,s)=>data[d].push({id:crypto.randomUUID(),time:t,name:n,section:s,done:false});
+days.forEach(d=>data[d]=[]);
+const common=[
+["05:10","Despertar y orar"],["05:11","Tender mi cama"],["05:18","Electrolitos"],["05:21","Orinar"],["05:22","Hielo"],["05:24","Cepillarme"],["05:26","Ejercicios faciales"],["05:30","Lavar mi cara"],["05:32","Bañarme"],["05:40","MT"],["05:42","Vestirme"],["05:49","Peinarme"],["05:53","Buscar cosas y algo de comer"],["06:03","Prender teléfono"],["06:05","Comer algo por el camino"],["06:10","Ir al campo"],["07:00","Volver a casa"],["07:10","Bañarme y vestirme"],["07:20","Moving"],["07:28","Meditar en la cama"],["07:40","Finished"]];
+["Lunes","Miércoles","Viernes","Domingo"].forEach(d=>common.forEach(x=>add(d,x[0],x[1],"Rutina matutina")));
+["Martes","Jueves"].forEach(d=>[["05:53","Tomar agua, cuaderno y algo de comer"],["06:00","Mountain"],["07:20","Descansar"],["07:40","Fin del bloque"]].forEach(x=>add(d,x[0],x[1],"Rutina matutina")));
+[["05:53","Estirar y buscar entreno (prender el teléfono)"],["06:00","Box"],["06:30","Descansar"],["07:10","Actividad por confirmar"],["07:40","Fin del bloque"]].forEach(x=>add("Sábado",x[0],x[1],"Rutina matutina"));
+
+const morning={
+"Lunes":[["07:40","Hablar y vender"],["08:00","Comer"],["08:30","App (anotación poco legible)"],["09:00","Posts"],["09:30","App"],["10:00","Flowstate"],["12:00","Finished"]],
+"Martes":[["07:40","Hablar con alguien"],["08:00","Comer"],["09:00","Actividad por confirmar"],["09:30","Portugués"],["10:00","Flowstate"]],
+"Miércoles":[["07:40","Hablar con alguien"],["08:00","Comer"],["09:00","Actividad por confirmar"],["09:30","Portugués"],["10:00","Flowstate"]],
+"Jueves":[["07:40","Hablar con alguien"],["08:00","Comer"],["09:00","Actividad por confirmar"],["09:30","Portugués"],["10:00","Flowstate"]],
+"Viernes":[["07:40","Hablar con alguien"],["08:00","Comer"],["09:00","Actividad por confirmar"],["09:30","Portugués"],["10:00","Flowstate"]],
+"Sábado":[["07:40","Comer"],["08:00","Inglés"],["09:00","Descansar (lectura manuscrita por confirmar)"],["09:30","Vídeo de ventas"],["10:00","Flowstate"]],
+"Domingo":[["07:40","Comer"],["08:00","Descansar"],["08:20","Inglés"],["09:20","Vídeo de comunicación"],["10:00","Flowstate"]]
+};
+Object.entries(morning).forEach(([d,a])=>a.forEach(x=>add(d,x[0],x[1],"Mañana")));
+const afternoon={
+"Lunes":[["13:00","Comer"],["14:30","Pecho"],["15:20","Bañarme, vestirme, cepillarme y peinarme (anotación adicional poco legible)"],["16:20","App"],["18:00","Despedir el sol"]],
+"Martes":[["14:30","Calistenia"],["15:20","TBD / actividad por confirmar"],["16:00","Entreno club"],["18:00","Ver el sol por el bus (hasta 18:30)"]],
+"Miércoles":[["14:30","Antebrazos"],["15:00","Pajita"],["15:10","Cuello"],["15:20","TBD + pelo y peinarme"],["18:00","Despedir el sol"]],
+"Jueves":[["14:30","Calistenia"],["15:20","TBD / actividad por confirmar"],["16:00","Entreno club"],["18:00","Ver el sol por el bus (hasta 18:30)"]],
+"Viernes":[["14:30","Calistenia"],["15:20","TBD / actividad por confirmar"],["16:00","Entreno club"],["18:00","Ver el sol por el bus (hasta 18:30)"]],
+"Sábado":[["14:30","Abs"],["15:20","TBD + pelo y peinarme (grabarme / entrenar estructura)"],["16:00","App"]],
+"Domingo":[["12:30","Uñas"],["13:00","Comer"],["14:00","Antebrazos"],["14:30","Pajita"],["14:40","Cuello"],["14:50","TBD (grabarme / One TV: anotación poco legible)"],["15:40","App"],["17:00","Nature"]]
+};
+Object.entries(afternoon).forEach(([d,a])=>a.forEach(x=>add(d,x[0],x[1],"Tarde")));
+const night=[["19:40","Tachar 3V diarias"],["19:44","Cepillarme"],["19:46","Orinar"],["19:47","Mouth tape"],["19:50","Estiramientos"],["19:55","Leer"],["20:20","Dormir 8 h de calidad"]];
+days.forEach(d=>night.forEach(x=>add(d,x[0],x[1],"Rutina nocturna")));
+add("Lunes","18:30","Bañarme y cuidado personal (hora manuscrita por confirmar)","Noche");
+add("Lunes","18:45","Saliva (anotación manuscrita; confirmar significado)","Noche");
+add("Lunes","19:00","Comer","Noche");
+add("Lunes","19:20","Apagar teléfono","Rutina nocturna");
+add("Lunes","19:22","Repasar errores","Rutina nocturna");
+
+let selected="Lunes", editing=null;
+const $=id=>document.getElementById(id);
+function save(){localStorage.setItem("pinosScheduleData",JSON.stringify(data));}
+function load(){try{const x=JSON.parse(localStorage.getItem("pinosScheduleData"));if(x)days.forEach(d=>{if(Array.isArray(x[d]))data[d]=x[d]})}catch(e){}}
+function render(){
+ $("days").innerHTML="";
+ days.forEach(d=>{const b=document.createElement("button");b.className="day"+(d===selected?" active":"");b.textContent=d.slice(0,3);b.onclick=()=>{selected=d;render()};$("days").append(b)});
+ $("dayTitle").textContent=selected;
+ const tasks=data[selected],done=tasks.filter(t=>t.done).length,pct=tasks.length?Math.round(done/tasks.length*100):0;
+ $("progress").textContent=pct+"%";$("fill").style.width=pct+"%";$("count").textContent=`${done} de ${tasks.length} actividades completadas`;
+ $("tasks").innerHTML="";
+ ["Rutina matutina","Mañana","Tarde","Noche","Rutina nocturna","Notas"].forEach(section=>{
+   const arr=tasks.filter(t=>t.section===section);if(!arr.length)return;
+   const h=document.createElement("div");h.className="section";h.textContent=section.toUpperCase();$("tasks").append(h);
+   arr.forEach(task=>{
+     const card=document.createElement("div");card.className="task"+(task.done?" done":"");
+     const cb=document.createElement("input");cb.type="checkbox";cb.className="check";cb.checked=task.done;cb.setAttribute("aria-label","Completar "+task.name);
+     cb.onchange=()=>{task.done=cb.checked;save();render()};
+     const info=document.createElement("div");info.className="info";
+     const tm=document.createElement("div");tm.className="time";tm.textContent=task.time||"Sin hora";
+     const nm=document.createElement("div");nm.className="name";nm.textContent=task.name;
+     info.append(tm,nm);
+     const edit=document.createElement("button");edit.className="edit";edit.textContent="✎";edit.title="Editar";edit.onclick=()=>openEditor(task);
+     card.append(cb,info,edit);$("tasks").append(card);
+   });
+ });
+}
+function openEditor(task=null){
+ editing=task;$("dlgtitle").textContent=task?"Editar actividad":"Añadir actividad";
+ $("time").value=task?.time||"";$("name").value=task?.name||"";$("section").value=task?.section||"Tarde";
+ $("delete").style.display=task?"block":"none";$("dlg").showModal();
+}
+$("add").onclick=()=>openEditor();$("cancel").onclick=()=>$("dlg").close();
+$("save").onclick=()=>{const name=$("name").value.trim();if(!name){$("name").focus();return}
+ if(editing){editing.time=$("time").value.trim();editing.name=name;editing.section=$("section").value}
+ else data[selected].push({id:crypto.randomUUID(),time:$("time").value.trim(),name,section:$("section").value,done:false});
+ save();$("dlg").close();render()};
+$("delete").onclick=()=>{if(editing){data[selected]=data[selected].filter(t=>t.id!==editing.id);save();$("dlg").close();render()}};
+$("reset").onclick=()=>{if(confirm("¿Reiniciar todas las marcas de "+selected+"?")){data[selected].forEach(t=>t.done=false);save();render()}};
+load();render();
+if("serviceWorker" in navigator && location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").then(()=>{$("installbar").style.display="block"}).catch(()=>{});
+let deferredPrompt;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredPrompt=e;$("installbar").style.display="block";$("installbar").onclick=async()=>{deferredPrompt.prompt();deferredPrompt=null}});
+</script>
+</body></html>

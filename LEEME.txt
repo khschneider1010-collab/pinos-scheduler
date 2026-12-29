@@ -1,0 +1,1 @@
+Sube estos 5 archivos juntos a la raíz del repositorio GitHub: index.html, manifest.webmanifest, sw.js, icon-192.png, icon-512.png. No los metas en otra carpeta.
